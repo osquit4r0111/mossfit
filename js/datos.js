@@ -3,7 +3,7 @@
 
 const VERSION = 2;
 const ALMACENES = {
-  ajustes: undefined, // clave suelta: rutina, objetivos, plan, perfil (notas sobre ti para la IA), pesoCuerpo, activa, ultimaCopia, claveGemini, estimaciones (usos de IA de hoy), sugerencia, analisis, chat
+  ajustes: undefined, // clave suelta: rutina, objetivos, plan, perfil (notas sobre ti para la IA), pesoCuerpo, medidas ([{ dia, hombros, pecho, cintura }] en cm), activa, ultimaCopia, claveGemini, estimaciones (usos de IA de hoy), sugerencia, analisis, chat
   sesiones: { keyPath: 'id' },
   comidas: { keyPath: 'id' }, // { id, dia: 'AAAA-MM-DD', nombre, kcal, proteina, foto: true|false, ingredientes?: [{ nombre, gramos }] }
   fotos: { keyPath: 'id' }, // { id de la comida, datos: imagen en texto }. Aparte, para no cargarlas todas en cada lista

@@ -5,6 +5,7 @@ import { pintarMapa } from '../mapa.js';
 import { ZONAS } from '../cuerpo.js';
 import { abrirAjustes, BOTON_AJUSTES } from '../ajustes.js';
 import { ponerAnalisis } from '../consejos.js';
+import { ponerFormaV } from '../formav.js';
 import { conActiva, porSemana, veredicto, zonasPrincipales, PESO_CUERPO } from '../volumen.js';
 
 export async function mostrar(caja) {
@@ -15,6 +16,7 @@ export async function mostrar(caja) {
   const semanas = porSemana(conActiva(sesiones, activa), diaLocal());
   caja.innerHTML = `
     <h1>Progreso</h1>
+    <section class="tarjeta destacada" data-v></section>
     <section class="tarjeta" data-mapa></section>
     <section class="tarjeta" data-analisis></section>
     ${vistaZonas(semanas, zonasPrincipales(rutina, plan))}
@@ -27,7 +29,7 @@ export async function mostrar(caja) {
     </section>
     <section class="tarjeta">
       <h2>Copia de seguridad</h2>
-      <p class="suave">Un archivo JSON con tu rutina, tus objetivos, todo el historial, el entreno que tengas a medias, tus comidas con sus fotos, tus pasos, el chat y los análisis de la IA. Tu clave de Gemini no va. Guárdalo fuera del móvil.</p>
+      <p class="suave">Un archivo JSON con tu rutina, tus objetivos, todo el historial, el entreno que tengas a medias, tus comidas con sus fotos, tus pasos, tus medidas, el chat y los análisis de la IA. Tu clave de Gemini no va. Guárdalo fuera del móvil.</p>
       <p data-ultima>${textoCopia(ultimaCopia)}</p>
       <p class="exportada" data-exportada role="status" hidden></p>
       <button class="principal" data-exportar>Exportar copia</button>
@@ -45,6 +47,7 @@ export async function mostrar(caja) {
     ${BOTON_AJUSTES}
     <p class="suave">El peso, las fotos de progreso y los rangos llegan más adelante.</p>`;
   pintarMapa(caja.querySelector('[data-mapa]'), { rutina, plan, sesiones, activa }, { vista: 'semana', completo: true });
+  ponerFormaV(caja.querySelector('[data-v]'), { rutina, plan, sesiones, semanas });
   ponerAnalisis(caja.querySelector('[data-analisis]'));
   for (const boton of caja.querySelectorAll('[data-zona-detalle]')) {
     boton.addEventListener('click', () => abrirZona(boton.dataset.zonaDetalle, semanas));

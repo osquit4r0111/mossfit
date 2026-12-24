@@ -2,6 +2,7 @@
 import { leerAjuste, leerSesiones, leerComidas } from './datos.js';
 import { diaLocal, sumarDias, fechaDeDia, num, seriesTexto, pesoTexto } from './util.js';
 import { semanaActual, esRampa, siguienteDia, prepararEjercicio } from './progresion.js';
+import { META_SEMANA } from './semana.js';
 import { lunesDe, conActiva, seriesPorZona, previstasPorZona } from './volumen.js';
 import { totales } from './pantallas/comidas.js';
 import { ZONAS } from './cuerpo.js';
@@ -65,7 +66,7 @@ export function semanaTexto(d, lunes) {
   const media = (campo) => num(Math.round(dias.reduce((suma, t) => suma + t[campo], 0) / dias.length));
 
   return `${actual ? 'SEMANA ACTUAL, todavía sin terminar' : 'SEMANA ANTERIOR, completa'} (del ${fechaTexto(lunes)} al ${fechaTexto(actual ? d.hoy : sumarDias(lunes, 6))})
-Entrenos terminados: ${guardadas.length}${actual ? ` de ${d.plan}` : ''}.
+Entrenos terminados: ${guardadas.length}${actual ? ` de ${META_SEMANA} que se propone` : ''}.
 ${sesiones.map((s) => `- ${fechaTexto(diaLocal(s.inicio))}, ${s.nombre}${s === sesiones[guardadas.length] ? ' (a medias, en curso)' : ''}: ${s.ejercicios.filter((e) => e.series.length).map((e) => `${e.nombre} ${seriesTexto(e.tipo, e.series)}${e.dolor > 2 ? ` (dolor ${e.dolor}/10)` : ''}`).join('; ') || 'sin series todavía'}`).join('\n')}
 Series por zona (un músculo secundario cuenta media serie): ${zonas.map((z) => `${ZONAS[z]} ${una(hechas[z] ?? 0)}${actual ? ` de ${una(previstas[z] ?? 0)}` : ''}`).join(', ') || 'ninguna'}.
 ${dias.length ? `Media diaria (${dias.length === 1 ? '1 día terminado' : `${dias.length} días terminados`} con comidas apuntadas): ${media('kcal')} kcal y ${media('proteina')} g de proteína.` : 'No hay días terminados con comidas apuntadas, así que no hay media de calorías ni de proteína.'}`;

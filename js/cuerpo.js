@@ -59,15 +59,16 @@ const RELIEVE = {
   detras: 'M0 142V188M61 158C64 160 68 160 71 158M12 292C18 295 25 295 30 291',
 };
 
-function figura(zonas, relieve, niveles, x) {
+function figura(zonas, relieve, niveles, x, nuevas) {
   const mitad = `<path class="silueta" d="${SILUETA}"/>${zonas.map(([zona, d]) =>
-    `<path class="zona n${niveles[zona] ?? 0}" data-zona="${zona}" d="${d}"/>`).join('')}<path class="relieve" d="${relieve}"/>`;
+    `<path class="zona n${niveles[zona] ?? 0}${nuevas?.includes(zona) ? ' nueva' : ''}" data-zona="${zona}" d="${d}"/>`).join('')}<path class="relieve" d="${relieve}"/>`;
   return `<g transform="translate(${x} 0)">${mitad}<g transform="scale(-1 1)">${mitad}</g></g>`;
 }
 
+// nuevas: zonas que se acaban de trabajar, para iluminarlas una vez. clase: variante del dibujo.
 // niveles: { pecho: 4, triceps: 2, … }. descripcion: lo mismo en palabras, para quien no ve el dibujo.
-export function cuerpo(niveles, descripcion) {
-  return `<svg class="cuerpo" viewBox="0 0 380 428" role="img" aria-label="${esc(descripcion)}">
-    ${figura(DELANTE, RELIEVE.delante, niveles, 95)}${figura(DETRAS, RELIEVE.detras, niveles, 285)}
+export function cuerpo(niveles, descripcion, { nuevas, clase = '' } = {}) {
+  return `<svg class="cuerpo ${clase}" viewBox="0 0 380 428" role="img" aria-label="${esc(descripcion)}">
+    ${figura(DELANTE, RELIEVE.delante, niveles, 95, nuevas)}${figura(DETRAS, RELIEVE.detras, niveles, 285, nuevas)}
     <text x="95" y="425">Delante</text><text x="285" y="425">Detrás</text></svg>`;
 }

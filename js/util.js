@@ -36,7 +36,7 @@ export const MAS = icono('M12 5v14M5 12h14');
 export const MENOS = icono('M5 12h14');
 
 const anchos = {}; // lo último que marcaba cada barra: crece desde ahí, no desde cero
-const crecer = (nombre, ancho) => {
+export const crecer = (nombre, ancho) => {
   const antes = anchos[nombre] ?? 0;
   anchos[nombre] = ancho;
   return `--antes:${antes}%;width:${ancho}%`;
@@ -44,10 +44,20 @@ const crecer = (nombre, ancho) => {
 
 export const medidor = (nombre, valor, objetivo, unidad, pie) => `
   <div class="medidor">
-    <div class="fila"><h3>${nombre}</h3><span><b>${miles(valor)}</b> de ${miles(objetivo)} ${unidad}</span></div>
-    <div class="medidor-barra" role="img" aria-label="${Math.round((valor / objetivo) * 100)} % del objetivo"><i style="${crecer(nombre, Math.min(100, (valor / objetivo) * 100))}"></i></div>
+    <div class="fila"><h3>${nombre}</h3><span><b>${miles(valor)}</b> de ${miles(objetivo)} ${unidad}</span></div>
+    <div class="medidor-barra" role="img" aria-label="${Math.round((valor / objetivo) * 100)} % del objetivo"><i style="${crecer(nombre, Math.min(100, (valor / objetivo) * 100))}"></i></div>
     <p>${pie}</p>
   </div>`;
+
+// Anillo de objetivo. Se rellena desde lo último que marcaba o, en una vista previa, desde el % que le digas.
+export function anillo(nombre, valor, objetivo, unidad, desde) {
+  const parte = Math.min(100, (valor / objetivo) * 100);
+  const antes = desde ?? anchos[`anillo ${nombre}`] ?? 0;
+  if (desde == null) anchos[`anillo ${nombre}`] = parte;
+  return `<div class="anillo" role="img" aria-label="${nombre}: ${miles(valor)} de ${miles(objetivo)} ${unidad}">
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="53"/><circle class="avance" cx="60" cy="60" r="53" pathLength="100" style="--antes:${100 - antes};stroke-dashoffset:${100 - parte}${parte ? parte === 100 ? ';stroke-dasharray:102 100' : '' : ';visibility:hidden'}"/></svg>
+    <span><b>${miles(valor)}</b><small>de ${miles(objetivo)} ${unidad}</small></span></div>`;
+}
 
 export const UNIDAD = { kg: 'kg', mano: 'kg por mano', ayuda: 'kg de ayuda', lastre: 'kg de lastre' };
 export const pesoTexto = (tipo, kg) => {
@@ -56,17 +66,22 @@ export const pesoTexto = (tipo, kg) => {
   return `${num(kg)} ${UNIDAD[tipo] ?? 'kg'}`;
 };
 
-// Las series registradas, una a una y en su orden: "2 series de 30 kg de ayuda × 5, sin ayuda × 4".
-// Solo se juntan las seguidas que son idénticas.
+// Las series registradas, una a una y en su orden: "2 series de 30 kg de ayuda × 5; sin ayuda × 4 y 3".
+// Las seguidas con el mismo peso lo dicen una sola vez.
 export const serieTexto = (tipo, { kg, reps }) => `${kg == null ? 'sin peso' : pesoTexto(tipo, kg)} × ${reps == null ? '?' : num(reps)}`;
 export function seriesTexto(tipo, series) {
   const grupos = [];
-  for (const serie of series) {
-    const texto = serieTexto(tipo, serie);
-    if (grupos.at(-1)?.texto === texto) grupos.at(-1).veces++;
-    else grupos.push({ texto, veces: 1 });
+  for (const { kg, reps } of series) {
+    const texto = reps == null ? '?' : num(reps);
+    const peso = serieTexto(tipo, { kg, reps }).slice(0, -texto.length);
+    if (grupos.at(-1)?.peso === peso) grupos.at(-1).reps.push(texto);
+    else grupos.push({ peso, reps: [texto] });
   }
-  return grupos.map((g) => (g.veces > 1 ? `${g.veces} series de ${g.texto}` : g.texto)).join(', ');
+  return grupos.map(({ peso, reps }) => {
+    if (reps.length === 1) return peso + reps[0];
+    if (reps.every((r) => r === reps[0])) return `${reps.length} series de ${peso}${reps[0]}`.replace(' de sin ', ' sin ');
+    return `${peso}${reps.slice(0, -1).join(', ')} y ${reps.at(-1)}`;
+  }).join('; ');
 }
 
 // Barra de pesas: un disco por serie, agrupados por ejercicio. `nuevo` ("0-2") anima el disco recién puesto.
@@ -92,7 +107,7 @@ export function cuando(iso, laHora = hora) {
 
 export function duracion({ inicio, fin }) {
   const minutos = Math.max(0, Math.round((new Date(fin) - new Date(inicio)) / 60000));
-  return minutos < 60 ? `${minutos} min` : `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
+  return minutos < 60 ? `${minutos} min` : `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
 }
 
 export const fecha = (iso) => new Date(iso).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });

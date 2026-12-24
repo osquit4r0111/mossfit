@@ -19,7 +19,7 @@ export function conActiva(sesiones, activa) {
 }
 
 // [zona, peso] de un ejercicio: 1 si es principal y 0,5 si es secundario. Los añadidos por ti no tienen zona.
-function zonasDe(id) {
+export function zonasDe(id) {
   const f = fichas[id];
   return f ? [...f.principal.map((z) => [z, 1]), ...f.secundarios.map((z) => [z, SECUNDARIO])] : [];
 }
@@ -35,8 +35,7 @@ export function seriesPorZona(sesiones) {
 }
 
 // Lo que tu plan pide en una semana, con las series reducidas si estás en la rampa.
-export function previstasPorZona(rutina, plan, sesiones) {
-  const semana = semanaActual(sesiones);
+export function previstasPorZona(rutina, plan, sesiones, semana = semanaActual(sesiones)) {
   const ejercicios = rutina.planes[plan].flatMap((d) => d.ejercicios)
     .map(([id, series]) => prepararEjercicio(id, rutina.ejercicios[id], series, semana, sesiones));
   return seriesPorZona([{ ejercicios }]);
@@ -73,7 +72,7 @@ export function porSemana(sesiones, hoy, cuantas = 8) {
         }
       }
     }
-    semanas.unshift({ lunes, actual: lunes === actual, rampa: suyas.some((s) => s.rampa), zonas });
+    semanas.unshift({ lunes, actual: lunes === actual, rampa: suyas.some((s) => s.rampa), plan: suyas.at(-1)?.plan, zonas });
   }
   return semanas;
 }

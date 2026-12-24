@@ -1,7 +1,13 @@
 import * as datos from '../datos.js';
-import { esc, num, leerNumero, aviso, abrirHoja, cuando, barra, UNIDAD, pesoTexto, seriesTexto, HECHO, MAS, MENOS } from '../util.js';
+import { esc, num, leerNumero, aviso, abrirHoja, cuando, diaLocal, barra, UNIDAD, pesoTexto, seriesTexto, HECHO, MAS, MENOS } from '../util.js';
 import { abrirFicha } from '../ficha.js';
-import { filaSesion, barraSesion, cifras } from './historial.js';
+import { cuerpo, ZONAS } from '../cuerpo.js';
+import { nivelesDe, medidoresV } from '../mapa.js';
+import { conActiva, lunesDe, zonasDe, seriesPorZona, previstasPorZona } from '../volumen.js';
+import { avisoEntreno, avisoProteina, textoSubida } from '../avisos.js';
+import { vistaSemana } from '../semana.js';
+import { vistaProteina } from './comidas.js';
+import { filaSesion, cifras } from './historial.js';
 import { empezarDescanso, mostrarDescanso, pararDescanso, alCambiarDescanso, pantallaEncendida } from '../descanso.js';
 import {
   semanaActual, esRampa, siguienteDia, prepararEjercicio, ultimaVez, preguntaRir, mereceSubir,
@@ -15,6 +21,7 @@ let sesiones;
 let activa;    // entreno en curso, o null
 let elegido;   // día que se está viendo antes de empezar
 let recien;    // entreno que se acaba de guardar, mientras se ve su resumen
+let alDia;     // comidas y objetivos, para el resumen al terminar
 let nuevo;     // "ejercicio-serie" recién marcada, para animarla una sola vez
 let marcadaA = 0;  // cuándo se marcó la última serie, para ignorar un doble toque
 let fallo = false; // el último guardado automático no se ha podido escribir
@@ -114,7 +121,8 @@ function vistaPrevia() {
     <section class="tarjeta destacada">
       <div><p>${elegido === toca ? 'Ahora toca' : 'Has elegido'}</p><h2 class="titular">${esc(dia.nombre)}</h2></div>
       ${barra(ejercicios.map((ex) => ex.series.map(() => false)))}
-      <p>${ejercicios.length} ejercicios, ${ejercicios.flatMap((ex) => ex.series).length} series, unos ${minutos} min</p>
+      <p>${ejercicios.length} ejercicios, ${ejercicios.flatMap((ex) => ex.series).length} series, unos ${minutos} min</p>
+      <p class="voz">${avisoEntreno(ejercicios, sesiones)}</p>
       <button class="principal" data-a="empezar">Empezar ${esc(dia.nombre)}</button>
       ${elegido === toca ? '' : `
         <p>Si haces este, el orden sigue desde aquí: después tocará ${esc(dias[(elegido + 1) % dias.length].nombre)}.</p>
@@ -168,14 +176,26 @@ const vistaPlan = (n, texto) => `
 // Lo primero que se ve al terminar: qué has hecho, dónde está y qué toca ahora.
 function vistaGuardado(s) {
   const dias = rutina.planes[plan];
+  const series = seriesPorZona([s]);
+  const zonas = Object.entries(series).sort((a, b) => b[1] - a[1]);
+  const semana = seriesPorZona(sesiones.filter((x) => diaLocal(x.inicio) >= lunesDe(diaLocal())));
+  const deHoy = alDia.comidas.filter((c) => c.dia === diaLocal());
   const toca = dias[siguienteDia(dias, sesiones, plan)];
   return `
-    <section class="tarjeta destacada guardado">
-      <div><p>Entreno guardado</p><h1 class="titular">${esc(s.nombre)}</h1></div>
-      ${barraSesion(s, 'cargando')}
+    <header class="guardado"><p class="suave">Entreno guardado</p><h1>${esc(s.nombre)}</h1></header>
+    <section class="tarjeta destacada">
+      ${cuerpo(nivelesDe(series, 'hoy'), `Zonas trabajadas: ${zonas.map(([z, n]) => `${ZONAS[z]} ${num(n)}`).join(', ')}`, { clase: 'encender' })}
+      ${zonas.length ? `<p>Lo más cargado: ${zonas.slice(0, 3).map(([z, n]) => `${ZONAS[z]} (${num(n)})`).join(', ')}.</p>` : ''}
       ${cifras(s)}
       <p>Ya está en tu historial, en este dispositivo.</p>
       <a class="boton secundario" href="#historial/${encodeURIComponent(s.id)}">Ver lo que has hecho</a>
+    </section>
+    ${vistaSemana(sesiones, plan, { nuevo: true })}
+    <section class="tarjeta">
+      <h2>Tu día y tu semana</h2>
+      <div class="previa">${vistaProteina(deHoy, alDia.objetivos)}<p class="voz">${avisoProteina(alDia.comidas, alDia.objetivos)}</p></div>
+      ${medidoresV(semana, previstasPorZona(rutina, plan, sesiones))}
+      <p class="suave">Series de esta semana frente a tu plan.</p>
     </section>
     <section class="tarjeta">
       <div><p class="suave">Ahora toca</p><h2 class="titular">${esc(toca.nombre)}</h2></div>
@@ -183,8 +203,6 @@ function vistaGuardado(s) {
       <button class="principal" data-a="listo">Listo</button>
     </section>`;
 }
-
-const textoSubida = (ex) => (ex.tipo === 'ayuda' ? `Baja la ayuda a ${num(ex.subirA)} kg` : `Sube a ${pesoTexto(ex.tipo, ex.subirA)}`);
 
 /* ---------- Entreno en curso ---------- */
 
@@ -238,7 +256,7 @@ function vistaEjercicio(ex, i) {
   return `
     <section class="tarjeta ejercicio abierto">
       ${cabecera}
-      <button class="pequeno" data-a="ficha" data-i="${i}" data-v="${ex.id}">Ver cómo se hace</button>
+      ${vistaMusculos(ex, i)}
       ${antes ? `<p class="suave">Última vez, en ${esc(antes.sesion.nombre)} (${cuando(antes.sesion.inicio)}): ${seriesTexto(ex.tipo, antes.ejercicio.series)}</p>` : ''}
       ${ex.consejo ? `<p class="suave">${esc(ex.consejo)}</p>` : ''}
       ${antes?.ejercicio.subir && ex.subirA != null && ex.series.some((s) => !s.hecha)
@@ -257,6 +275,22 @@ function vistaEjercicio(ex, i) {
           <button data-a="dolor" data-i="${i}" data-v="1" aria-label="Más dolor">${MAS}</button></div>` : ''}
       <textarea rows="2" data-campo="nota" data-i="${i}" placeholder="Notas del ejercicio" aria-label="Notas de ${esc(ex.nombre)}">${esc(ex.nota)}</textarea>
     </section>`;
+}
+
+// El cuerpo con lo que llevas hoy. Al marcar una serie, sus músculos se iluminan.
+function vistaMusculos(ex, i) {
+  const boton = `<button class="pequeno" data-a="ficha" data-i="${i}" data-v="${ex.id}">Ver cómo se hace</button>`;
+  const suyas = zonasDe(ex.id);
+  if (!suyas.length) return boton;
+  const hoy = diaLocal();
+  const series = seriesPorZona(conActiva(sesiones, activa).filter((s) => s === activa || s.id === activa.id || diaLocal(s.inicio) === hoy));
+  const principales = suyas.filter(([, parte]) => parte === 1).map(([z]) => z);
+  const texto = principales.map((z) => `${ZONAS[z]}: ${num(series[z] ?? 0)}`).join('. ');
+  return `
+    <div class="musculos">
+      ${cuerpo(nivelesDe(series, 'hoy'), `Series de hoy. ${texto}`, { nuevas: nuevo?.startsWith(`${i}-`) ? suyas.map(([z]) => z) : [] })}
+      <div>${principales.map((z) => `<p><b>${num(series[z] ?? 0)}</b> ${(series[z] ?? 0) === 1 ? 'serie' : 'series'} hoy en ${ZONAS[z].toLowerCase()}</p>`).join('')}${boton}</div>
+    </div>`;
 }
 
 // La serie abierta es la que has tocado para corregir o, si no, la primera sin hacer.
@@ -492,7 +526,7 @@ function hojaTerminar() {
   const sinResponder = activa.ejercicios.filter((ex) => preguntaRir(ex, activa.rampa) && ex.rirOk == null);
   const hoja = abrirHoja(`
     <h2>Terminar ${esc(activa.nombre)}</h2>
-    <p>${hechas} de ${total} series en ${minutosActiva()} min.${hechas < total ? ' Las que faltan no se guardan.' : ''}</p>
+    <p>${hechas} de ${total} series en ${minutosActiva()} min.${hechas < total ? ' Las que faltan no se guardan.' : ''}</p>
     ${sinResponder.length ? `<div class="consejo">Te falta decir si cumpliste el RIR en: ${sinResponder.map((ex) => esc(ex.nombre)).join(', ')}. Sin eso no te sugeriré subir peso.</div>` : ''}
     <label>Notas del entreno<textarea rows="3" placeholder="Sueño, energía, molestias…">${esc(activa.nota ?? '')}</textarea></label>
     <button class="principal" data-guardar ${hechas ? '' : 'disabled'}>Guardar entreno</button>
@@ -522,6 +556,8 @@ function hojaTerminar() {
       e.target.disabled = false;
       return aviso('No se ha podido guardar. El entreno sigue abierto.');
     }
+    const [comidas, objetivos] = await Promise.all([datos.leerComidas(), datos.leerAjuste('objetivos')]);
+    alDia = { comidas, objetivos };
     sesiones.push(sesion);
     recien = sesion;
     salir();

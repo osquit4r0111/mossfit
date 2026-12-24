@@ -1,10 +1,11 @@
 // Comidas de un día: #comidas (hoy) o #comidas/AAAA-MM-DD (un día anterior).
 import { leerComidas, leerFoto, guardarComida, borrarComida, leerAjuste } from '../datos.js';
 import {
-  esc, num, leerNumero, leerEntero, miles, diaLocal, fechaDeDia, sumarDias, fechaLarga, hora, medidor, aviso, abrirHoja,
+  esc, num, leerNumero, leerEntero, miles, diaLocal, fechaDeDia, sumarDias, fechaLarga, hora, medidor, anillo, aviso, abrirHoja,
 } from '../util.js';
 import { abrirAjustes, BOTON_AJUSTES } from '../ajustes.js';
 import { estimar } from '../estimar.js';
+import { avisoProteina } from '../avisos.js';
 import { usosHoy } from '../gemini.js';
 import { PAPELERA, plural, volver } from './historial.js';
 
@@ -17,20 +18,24 @@ export const totales = (comidas) => ({
   proteina: comidas.reduce((n, c) => n + c.proteina, 0),
 });
 
-// Las dos barras frente a tus objetivos. También se usan en Hoy.
-export function vistaNutricion(comidas, objetivos) {
-  const { kcal, proteina } = totales(comidas);
-  const pie = (valor, objetivo, unidad) => {
-    const falta = Math.round((objetivo - valor) * 10) / 10;
-    if (falta > 0) return `Faltan ${miles(falta)} ${unidad}`;
-    return falta ? `Objetivo cumplido, ${miles(-falta)} ${unidad} por encima` : 'Objetivo cumplido';
-  };
-  const metaKcal = objetivos.kcal ?? objetivos.kcalMin;
-  return medidor('Calorías', kcal, metaKcal, 'kcal', pie(kcal, metaKcal, 'kcal'))
-    + medidor('Proteína', proteina, objetivos.proteina, 'g', pie(proteina, objetivos.proteina, 'g'));
+const pie = (valor, objetivo, unidad) => {
+  const falta = Math.round((objetivo - valor) * 10) / 10;
+  if (falta > 0) return `Faltan ${miles(falta)} ${unidad}`;
+  return falta ? `Objetivo cumplido, ${miles(-falta)} ${unidad} por encima` : 'Objetivo cumplido';
+};
+
+// Frente a tus objetivos: la proteína en un anillo y las calorías en una barra. También se usan en Hoy.
+export function vistaProteina(comidas, { proteina }) {
+  const lleva = totales(comidas).proteina;
+  return `<div class="proteina">${anillo('Proteína', lleva, proteina, 'g')}<h3>Proteína</h3><p class="suave">${pie(lleva, proteina, 'g')}</p></div>`;
+}
+export function vistaCalorias(comidas, objetivos) {
+  const { kcal } = totales(comidas);
+  const meta = objetivos.kcal ?? objetivos.kcalMin;
+  return medidor('Calorías', kcal, meta, 'kcal', pie(kcal, meta, 'kcal'));
 }
 
-const textoComida = (c) => `${miles(c.kcal)} kcal, ${miles(c.proteina)} g de proteína`;
+const textoComida = (c) => `${miles(c.kcal)} kcal, ${miles(c.proteina)} g de proteína`;
 
 export async function mostrar(caja, detalle) {
   const hoy = diaLocal();
@@ -39,6 +44,7 @@ export async function mostrar(caja, detalle) {
   const comidas = todas.filter((c) => c.dia === dia);
   const fotos = new Map(await Promise.all(comidas.filter((c) => c.foto).map(async (c) => [c.id, await leerFoto(c.id)])));
   const otros = [...new Set(todas.map((c) => c.dia))].filter((d) => d !== dia && d !== hoy).sort().reverse();
+  const consejo = dia === hoy ? avisoProteina(todas, objetivos) : '';
   const flecha = (n, texto, trazo) => {
     const destino = sumarDias(dia, n);
     return `<a class="boton" ${destino > hoy ? 'aria-disabled="true"' : `href="#comidas/${destino}"`} aria-label="${texto}">
@@ -51,7 +57,8 @@ export async function mostrar(caja, detalle) {
     <div class="dias">${flecha(-1, 'Día anterior', 'M15 5l-7 7 7 7')}
       <strong>${nombreDia(dia, hoy)}</strong>${flecha(1, 'Día siguiente', 'M9 5l7 7-7 7')}</div>
     <section class="tarjeta destacada">
-      ${vistaNutricion(comidas, objetivos)}
+      <div class="nutricion">${vistaProteina(comidas, objetivos)}${vistaCalorias(comidas, objetivos)}</div>
+      ${consejo ? `<p class="voz">${consejo}</p>` : ''}
       <button class="principal" data-nueva>Añadir comida</button>
     </section>
     <section class="bloque">
@@ -118,13 +125,14 @@ function vistaDia(dia, comidas, hoy, oculto) {
 
 // Hoja para añadir (sin id) o para ver y editar una comida guardada.
 export async function abrirComida(comida, alCambiar) {
-  const guardada = comida.foto ? await leerFoto(comida.id) : null;
+  const [guardada, todas, objetivos] = await Promise.all([comida.foto ? leerFoto(comida.id) : null, leerComidas(), leerAjuste('objetivos')]);
+  const sinEsta = totales(todas.filter((c) => c.dia === comida.dia && c.id !== comida.id)).proteina;
   let ingredientes = comida.ingredientes ?? [];
   let foto; // undefined = sin cambios, null = quitada, texto = nueva
   const hoja = abrirHoja(`
     <h2>${comida.id ? 'Editar comida' : 'Añadir comida'}</h2>
     <form novalidate>
-      <img class="foto-grande" alt="Foto de la comida" hidden>
+      <div class="marco"><img class="foto-grande" alt="Foto de la comida" hidden></div>
       <div class="dos">
         <label class="secundario boton boton-archivo"><span data-texto-foto></span><input type="file" accept="image/*"></label>
         <button type="button" class="peligro" data-quitar>Quitar foto</button>
@@ -134,6 +142,7 @@ export async function abrirComida(comida, alCambiar) {
         <p class="suave" data-contador></p>
         <p role="status" data-estado hidden></p>
       </div>
+      <div class="previa" data-previa hidden></div>
       <label>Nombre<input name="nombre" autocomplete="off" maxlength="120" value="${esc(comida.nombre)}"></label>
       <div class="dos">
         <label>Calorías (kcal)<input name="kcal" inputmode="numeric" autocomplete="off" value="${num(comida.kcal)}"></label>
@@ -171,13 +180,24 @@ export async function abrirComida(comida, alCambiar) {
   const pintarDesglose = () => {
     hoja.querySelector('[data-desglose]').innerHTML = ingredientes.length ? `
       <h3>Desglose aproximado</h3>
-      <ul class="desglose">${ingredientes.map((i) => `<li><span>${esc(i.nombre)}</span><span>${miles(i.gramos)} g</span></li>`).join('')}</ul>` : '';
+      <ul class="desglose">${ingredientes.map((i) => `<li><span>${esc(i.nombre)}</span><span>${miles(i.gramos)} g</span></li>`).join('')}</ul>` : '';
   };
   const contar = async () => { hoja.querySelector('[data-contador]').textContent = `Usos de IA de hoy: ${await usosHoy()}`; };
   const escritos = new Set(); // lo que escribes tú no lo pisa una estimación en marcha
   formulario.addEventListener('input', (e) => escritos.add(e.target.name));
   let enMarcha;
-  const parar = () => { enMarcha?.abort(); enMarcha = null; boton.disabled = false; boton.textContent = 'Estimar con IA'; decir(''); };
+  // Tras una estimación: cómo quedaría la proteína del día. Se rellena desde lo que ya llevabas.
+  const previa = hoja.querySelector('[data-previa]');
+  let desde = Math.min(100, (sinEsta / objetivos.proteina) * 100);
+  const pintarPrevia = () => {
+    const total = sinEsta + (leerNumero(formulario.proteina.value) || 0);
+    previa.innerHTML = `${anillo('Proteína del día', total, objetivos.proteina, 'g', desde)}<p><strong>Con esta comida</strong><br><span class="suave">${pie(total, objetivos.proteina, 'g')}. Cuenta cuando la guardes.</span></p>`;
+    previa.hidden = false;
+    desde = Math.min(100, (total / objetivos.proteina) * 100);
+  };
+  formulario.proteina.addEventListener('change', () => { if (!previa.hidden) pintarPrevia(); });
+  const marco = hoja.querySelector('.marco');
+  const parar = () => { marco.classList.remove('escaneando'); enMarcha?.abort(); enMarcha = null; boton.disabled = false; boton.textContent = 'Estimar con IA'; decir(''); };
   hoja.addEventListener('close', parar);
 
   const pedirEstimacion = async () => {
@@ -197,6 +217,8 @@ export async function abrirComida(comida, alCambiar) {
     const esta = enMarcha = new AbortController();
     boton.disabled = true;
     boton.textContent = 'Estimando…';
+    marco.classList.add('escaneando');
+    marco.scrollIntoView({ block: 'nearest' });
     decir('Unos segundos. Mientras tanto puedes escribir los valores a mano.');
     let plato;
     let problema;
@@ -214,6 +236,7 @@ export async function abrirComida(comida, alCambiar) {
     }
     ingredientes = plato.ingredientes;
     pintarDesglose();
+    pintarPrevia();
     fallo('');
     decir('Es una estimación: revísala y corrige lo que haga falta antes de guardar.');
   };
@@ -226,7 +249,7 @@ export async function abrirComida(comida, alCambiar) {
   contar();
   pintarDesglose();
 
-  hoja.querySelector('[data-quitar]').addEventListener('click', () => { foto = null; ingredientes = []; parar(); pintarFoto(); pintarDesglose(); });
+  hoja.querySelector('[data-quitar]').addEventListener('click', () => { foto = null; ingredientes = []; previa.hidden = true; parar(); pintarFoto(); pintarDesglose(); });
   hoja.querySelector('[type="file"]').addEventListener('change', async (e) => {
     const archivo = e.target.files[0];
     e.target.value = '';
@@ -235,6 +258,7 @@ export async function abrirComida(comida, alCambiar) {
     try {
       foto = await reducir(archivo);
       ingredientes = [];
+      previa.hidden = true;
       parar();
       fallo('');
       pintarFoto();

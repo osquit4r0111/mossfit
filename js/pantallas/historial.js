@@ -7,7 +7,7 @@ import { esc, cuando, fechaLarga, hora, duracion, serieTexto, seriesTexto, barra
 const enlaceSesion = (s) => `#historial/${encodeURIComponent(s.id)}`;
 const contarSeries = (s) => s.ejercicios.reduce((n, ex) => n + ex.series.length, 0);
 export const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-export const barraSesion = (s, clase) => barra(s.ejercicios.map((ex) => ex.series.map(() => true)), { clase });
+const barraSesion = (s) => barra(s.ejercicios.map((ex) => ex.series.map(() => true)));
 
 const resumenEjercicio = ({ nombre, tipo, series }) => (series.length ? `${nombre}: ${seriesTexto(tipo, series)}` : nombre);
 
