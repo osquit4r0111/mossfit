@@ -19,6 +19,7 @@ let origen = '#hoy'; // desde dónde se abrió el chat, para volver ahí
 let dia; // el día que se está viendo como «hoy»
 
 async function navegar() {
+  document.body.classList.remove('en-cabina');
   // #historial/<id>: lo que va tras la barra se le pasa a la pantalla.
   const [ruta, detalle] = location.hash.slice(1).split('/');
   const nombre = orden.includes(ruta) ? ruta : 'hoy';

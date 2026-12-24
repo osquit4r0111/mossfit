@@ -34,6 +34,19 @@ export function seriesPorZona(sesiones) {
   return total;
 }
 
+// Días desde la última vez que cada zona recibió al menos una serie, y cuántas fueron: { pecho: { hace: 2, series: 7 } }
+export function calorPorZona(sesiones, hoy) {
+  const dias = {};
+  for (const s of sesiones) (dias[diaLocal(s.inicio)] ??= []).push(s);
+  const calor = {};
+  for (const dia of Object.keys(dias).filter((d) => d <= hoy).sort()) {
+    for (const [zona, series] of Object.entries(seriesPorZona(dias[dia]))) {
+      if (series >= 1) calor[zona] = { hace: Math.round((fechaDeDia(hoy) - fechaDeDia(dia)) / 864e5), series };
+    }
+  }
+  return calor;
+}
+
 // Lo que tu plan pide en una semana, con las series reducidas si estás en la rampa.
 export function previstasPorZona(rutina, plan, sesiones, semana = semanaActual(sesiones)) {
   const ejercicios = rutina.planes[plan].flatMap((d) => d.ejercicios)

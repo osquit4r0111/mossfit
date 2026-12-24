@@ -1,7 +1,7 @@
 // Forma en V: series semanales de pecho y dorsales frente a tu plan, y tus medidas. Sin puntuaciones: solo lo apuntado.
 import { leerAjuste, guardarAjuste } from './datos.js';
-import { num, leerNumero, diaLocal, fechaDeDia, aviso, abrirHoja } from './util.js';
-import { previstasPorZona } from './volumen.js';
+import { num, leerNumero, diaLocal, fechaDeDia, sumarDias, aviso, abrirHoja } from './util.js';
+import { previstasPorZona, seriesPorZona } from './volumen.js';
 import { ZONAS } from './cuerpo.js';
 import { PAPELERA } from './pantallas/historial.js';
 
@@ -29,6 +29,63 @@ function tendencia(lista) {
   const cambio = ultima.parte - antes.parte;
   const texto = Math.abs(cambio) <= 5 ? 'Se mantiene' : cambio > 0 ? 'Va a más' : 'Va a menos';
   return [texto, `La última semana terminada hiciste el ${ultima.parte} % de las series de pecho y dorsales de tu plan. La anterior, el ${antes.parte} %.`];
+}
+
+// La V en piedra. Dorsales: anchura y punta. Pecho: profundidad del corte central. Cintura: tu medida, si la hay.
+// Cada vértice va de tosco a tallado; la mitad derecha es el espejo de la izquierda.
+const DIAS_V = 28;
+const limitar = (n) => Math.max(0, Math.min(1, n));
+const V_PUNTOS = { // [tosco, tallado, quién lo talla]
+  cuello: [[100, 26], [100, 30], 'pecho'], trapecio: [[66, 24], [62, 12], 'dorsal'], hombro: [[44, 42], [8, 34], 'dorsal'],
+  axila: [[38, 84], [28, 78], 'dorsal'], cintura: [[44, 134], [72, 130], 'cintura'], punta: [[64, 160], [96, 170], 'dorsal'],
+  clavicula: [[72, 50], [50, 42], 'pecho'], pectoral: [[70, 74], [48, 86], 'pecho'], esternon: [[100, 58], [100, 96], 'pecho'],
+};
+const GOLPES = { trapecio: [5, 7], hombro: [9, -6], axila: [-8, 9], cintura: [7, 6], punta: [-9, -5], clavicula: [4, -5], pectoral: [-5, 6] };
+
+function verticesV(partes, talla) {
+  const lado = (derecha) => Object.fromEntries(Object.entries(V_PUNTOS).map(([k, [a, b, quien]]) => {
+    const p = partes[quien];
+    const golpe = derecha ? GOLPES[k] ?? [0, 0] : [0, 0]; // sin trabajar, los dos lados no son iguales
+    const fin = k === 'cintura' && talla != null ? [48 + 30 * talla, b[1]] : b;
+    const x = a[0] + (fin[0] - a[0]) * p + golpe[0] * (1 - p);
+    const y = a[1] + (fin[1] - a[1]) * p + golpe[1] * (1 - p);
+    return [k, [Math.round((derecha ? 200 - x : x) * 10) / 10, Math.round(y * 10) / 10]];
+  }));
+  return [lado(false), lado(true)];
+}
+
+function escultura(sesiones, rutina, plan, medidas) {
+  const desde = sumarDias(diaLocal(), 1 - DIAS_V);
+  const hechas = seriesPorZona(sesiones.filter((s) => diaLocal(s.inicio) >= desde));
+  const semana = previstasPorZona(rutina, plan, sesiones, 3);
+  const zonas = V.map((z) => [z, hechas[z] ?? 0, semana[z] * (DIAS_V / 7)]);
+  const [dorsal, pecho] = zonas.map(([, n, meta]) => limitar(n / meta));
+  const m = medidas.filter((x) => x.hombros && x.cintura).at(-1);
+  const talla = m ? limitar((m.hombros / m.cintura - 1.1) / 0.5) : null;
+  const linea = (puntos) => puntos.map((p) => p.join()).join(' ');
+  const borde = ([i, d]) => [i.cuello, i.trapecio, i.hombro, i.axila, i.cintura, i.punta, d.punta, d.cintura, d.axila, d.hombro, d.trapecio];
+  const lados = verticesV({ dorsal, pecho, cintura: talla == null ? dorsal : 1 }, talla);
+  const caras = ([v, tonos]) => [
+    [v.cuello, v.trapecio, v.clavicula], [v.trapecio, v.hombro, v.clavicula], [v.hombro, v.axila, v.pectoral, v.clavicula],
+    [v.cuello, v.clavicula, v.pectoral, v.esternon], [v.axila, v.cintura, v.pectoral],
+    [v.pectoral, v.cintura, v.punta, [100, v.punta[1]], v.esternon],
+  ].map((c, n) => `<polygon class="cara-${tonos[n]}" points="${linea(c)}"/>`).join('');
+  const filo = (hecho, puntos) => (hecho ? `<polyline class="filo" points="${linea(puntos)}"/>` : '');
+  const [i, d] = lados;
+  const texto = zonas.map(([z, n, meta]) => `${ZONAS[z]}, ${num(n)} de ${num(meta)} series`).join('; ');
+  return `
+    <figure class="escultura">
+      <svg viewBox="0 0 200 180" role="img" aria-label="Tu V tallada en piedra con los últimos ${DIAS_V} días. ${texto}">
+        <polygon class="plano" points="${linea(borde(verticesV({ dorsal: 1, pecho: 1, cintura: 1 }, talla)))}"/>
+        ${[[i, [3, 3, 2, 3, 1, 2]], [d, [2, 1, 1, 2, 0, 1]]].map(caras).join('')}
+        ${filo(dorsal === 1, [i.hombro, i.axila, i.cintura, i.punta, d.punta, d.cintura, d.axila, d.hombro])}
+        ${filo(pecho === 1, [i.clavicula, i.pectoral, i.esternon, d.pectoral, d.clavicula])}
+      </svg>
+      <figcaption>
+        <dl class="cifras">${zonas.map(([z, n, meta]) => `<div><dt>${ZONAS[z]}</dt><dd>${num(n)}<small> de ${num(meta)} series</small></dd></div>`).join('')}</dl>
+        <p class="suave">Últimos ${DIAS_V} días frente a 4 semanas completas de tu plan. Los dorsales abren y afilan la V; el pecho talla el centro.${m ? ` La cintura sigue tu medida del ${diaMes(m.dia)}.` : ''} El trazo discontinuo es la V terminada.</p>
+      </figcaption>
+    </figure>`;
 }
 
 const TOPE = 1.25; // una semana por encima de la meta asoma sobre la línea
@@ -77,6 +134,7 @@ export async function ponerFormaV(caja, { rutina, plan, sesiones, semanas }) {
   const [titulo, detalle] = tendencia(lista);
   caja.innerHTML = `
     <div><p class="suave">Tu forma en V</p><h2 class="titular">${titulo}</h2></div>
+    ${escultura(sesiones, rutina, plan, medidas)}
     <p>${detalle}</p>
     ${V.map((z) => vistaBarras(lista, z)).join('')}
     <p class="suave">Una barra por semana, la última es esta. La línea es lo que pide tu plan.</p>

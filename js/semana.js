@@ -30,12 +30,13 @@ export function comoVas({ hechos, faltan, quedan }) {
   return ['Semana corta', `${llevas}, ${dias}. Aún puedes llegar a ${hechos + quedan}.`];
 }
 
-export function vistaSemana(sesiones, plan, { nuevo } = {}) {
+export function vistaSemana(sesiones, plan, { nuevo, arriba = '' } = {}) {
   const r = resumenSemana(sesiones);
   const cerrada = !r.faltan;
   const total = Math.max(META_SEMANA, r.hechos);
   return `
     <section class="tarjeta ${cerrada ? 'cerrada' : ''}">
+      ${arriba}
       <div class="fila"><h2>${cerrada ? 'Semana cerrada' : 'Entrenos esta semana'}</h2>
         <span class="cuenta ${cerrada ? 'ok' : ''}">${cerrada ? HECHO : ''}${r.hechos} de ${META_SEMANA}</span></div>
       ${barra(Array.from({ length: total }, (_, i) => [i < r.hechos]), { nuevo: nuevo && `${r.hechos - 1}-0`, clase: 'semana', que: 'entrenos de la semana hechos' })}

@@ -1,5 +1,5 @@
 // Comidas de un día: #comidas (hoy) o #comidas/AAAA-MM-DD (un día anterior).
-import { leerComidas, leerFoto, guardarComida, borrarComida, leerAjuste } from '../datos.js';
+import { leerComidas, leerFoto, guardarComida, borrarComida, leerAjuste, leerSesiones } from '../datos.js';
 import {
   esc, num, leerNumero, leerEntero, miles, diaLocal, fechaDeDia, sumarDias, fechaLarga, hora, medidor, anillo, aviso, abrirHoja,
 } from '../util.js';
@@ -7,6 +7,8 @@ import { abrirAjustes, BOTON_AJUSTES } from '../ajustes.js';
 import { estimar } from '../estimar.js';
 import { avisoProteina } from '../avisos.js';
 import { usosHoy } from '../gemini.js';
+import { voz } from '../musgo.js';
+import { lunesDe } from '../volumen.js';
 import { PAPELERA, plural, volver } from './historial.js';
 
 const DIAS_VISIBLES = 7;
@@ -40,9 +42,12 @@ const textoComida = (c) => `${miles(c.kcal)} kcal, ${miles(c.proteina)} g de p
 export async function mostrar(caja, detalle) {
   const hoy = diaLocal();
   const dia = /^\d{4}-\d\d-\d\d$/.test(detalle) && detalle < hoy ? detalle : hoy;
-  const [todas, objetivos] = await Promise.all([leerComidas(), leerAjuste('objetivos')]);
+  const [todas, objetivos, sesiones] = await Promise.all([leerComidas(), leerAjuste('objetivos'), leerSesiones()]);
   const comidas = todas.filter((c) => c.dia === dia);
-  const fotos = new Map(await Promise.all(comidas.filter((c) => c.foto).map(async (c) => [c.id, await leerFoto(c.id)])));
+  const semana = Array.from({ length: 7 }, (_, i) => sumarDias(lunesDe(dia), i))
+    .map((d) => ({ dia: d, comidas: todas.filter((c) => c.dia === d) }));
+  const conFoto = new Set([...comidas.filter((c) => c.foto), ...semana.flatMap((d) => paraMosaico(d.comidas))]);
+  const fotos = new Map(await Promise.all([...conFoto].map(async (c) => [c.id, await leerFoto(c.id)])));
   const otros = [...new Set(todas.map((c) => c.dia))].filter((d) => d !== dia && d !== hoy).sort().reverse();
   const consejo = dia === hoy ? avisoProteina(todas, objetivos) : '';
   const flecha = (n, texto, trazo) => {
@@ -58,9 +63,10 @@ export async function mostrar(caja, detalle) {
       <strong>${nombreDia(dia, hoy)}</strong>${flecha(1, 'Día siguiente', 'M9 5l7 7-7 7')}</div>
     <section class="tarjeta destacada">
       <div class="nutricion">${vistaProteina(comidas, objetivos)}${vistaCalorias(comidas, objetivos)}</div>
-      ${consejo ? `<p class="voz">${consejo}</p>` : ''}
+      ${voz(consejo, sesiones)}
       <button class="principal" data-nueva>Añadir comida</button>
     </section>
+    ${mosaico(semana, fotos, objetivos, dia, hoy)}
     <section class="bloque">
       <h3>${comidas.length ? plural(comidas.length, 'comida', 'comidas') : 'Sin comidas apuntadas'}</h3>
       ${comidas.length ? `<div class="tarjeta filas">${comidas.map((c) => vistaComida(c, fotos.get(c.id))).join('')}</div>`
@@ -90,6 +96,33 @@ export async function mostrar(caja, detalle) {
     for (const fila of caja.querySelectorAll('.sesion[hidden]')) fila.hidden = false;
     e.target.remove();
   });
+}
+
+// La semana de un vistazo: tus fotos de cada día con su anillo de proteína encima. Tocar un día lo abre.
+const FOTOS_POR_DIA = 3;
+const paraMosaico = (comidas) => comidas.filter((c) => c.foto).slice(-FOTOS_POR_DIA);
+function mosaico(semana, fotos, { proteina }, dia, hoy) {
+  const conComidas = semana.filter((d) => d.comidas.length);
+  const cumplidos = conComidas.filter((d) => totales(d.comidas).proteina >= proteina).length;
+  const loseta = ({ dia: d, comidas }) => {
+    const nombre = fechaDeDia(d).toLocaleDateString('es-ES', { weekday: 'short' });
+    const rotulo = `<span class="loseta-dia">${nombre} ${fechaDeDia(d).getDate()}</span>`;
+    if (d > hoy) return `<span class="loseta futura" aria-hidden="true">${rotulo}</span>`;
+    const lleva = totales(comidas).proteina;
+    const imagenes = paraMosaico(comidas).map((c) => fotos.get(c.id)).filter(Boolean);
+    return `<a class="loseta" href="#comidas${d === hoy ? '' : `/${d}`}" ${d === dia ? 'aria-current="date"' : ''}
+      aria-label="${fechaLarga(fechaDeDia(d))}: ${comidas.length ? `${plural(comidas.length, 'comida', 'comidas')}, ${miles(lleva)} de ${miles(proteina)} g de proteína` : 'sin comidas apuntadas'}">
+      <span class="loseta-fotos">${imagenes.map((f) => `<img src="${esc(f)}" alt="">`).join('')}</span>
+      ${rotulo}${comidas.length ? anillo('Proteína', Math.round(lleva), proteina, 'g', (lleva / proteina) * 100) : ''}</a>`;
+  };
+  return `
+    <section class="bloque">
+      <h3>${dia >= lunesDe(hoy) ? 'Esta semana' : `Semana del ${fechaDeDia(semana[0].dia).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}`}</h3>
+      <div class="mosaico">${semana.map(loseta).join('')}
+        <p class="loseta-suma">${conComidas.length
+    ? `<b>${cumplidos}</b><span>${cumplidos === 1 ? 'día' : 'días'} con tu proteína, de ${conComidas.length} con comidas</span>`
+    : 'Tus fotos irán llenando la semana'}</p></div>
+    </section>`;
 }
 
 function nombreDia(dia, hoy) {

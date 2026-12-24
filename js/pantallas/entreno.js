@@ -5,10 +5,13 @@ import { cuerpo, ZONAS } from '../cuerpo.js';
 import { nivelesDe, medidoresV } from '../mapa.js';
 import { conActiva, lunesDe, zonasDe, seriesPorZona, previstasPorZona } from '../volumen.js';
 import { avisoEntreno, avisoProteina, textoSubida } from '../avisos.js';
-import { vistaSemana } from '../semana.js';
+import { vistaSemana, resumenSemana } from '../semana.js';
+import { piedra, voz } from '../musgo.js';
 import { vistaProteina } from './comidas.js';
 import { filaSesion, cifras } from './historial.js';
-import { empezarDescanso, mostrarDescanso, pararDescanso, alCambiarDescanso, pantallaEncendida } from '../descanso.js';
+import {
+  empezarDescanso, mostrarDescanso, pararDescanso, moverDescanso, alCambiarDescanso, alCorrerDescanso, reloj, pantallaEncendida,
+} from '../descanso.js';
 import {
   semanaActual, esRampa, siguienteDia, prepararEjercicio, ultimaVez, preguntaRir, mereceSubir,
   dolorAlto, segundosPendientes, LIMITE_SESION,
@@ -21,6 +24,7 @@ let sesiones;
 let activa;    // entreno en curso, o null
 let elegido;   // día que se está viendo antes de empezar
 let recien;    // entreno que se acaba de guardar, mientras se ve su resumen
+let lista = false; // durante el entreno: la lista completa en vez del modo cabina
 let alDia;     // comidas y objetivos, para el resumen al terminar
 let nuevo;     // "ejercicio-serie" recién marcada, para animarla una sola vez
 let marcadaA = 0;  // cuándo se marcó la última serie, para ignorar un doble toque
@@ -33,6 +37,7 @@ export async function mostrar(contenedor, orden) {
   ]);
   caja = contenedor;
   recien = null;
+  if (activa?.descanso?.fin <= Date.now()) activa.descanso = null;
   elegido = siguienteDia(rutina.planes[plan], sesiones, plan);
   caja.addEventListener('click', alPulsar);
   caja.addEventListener('input', alEscribir);
@@ -62,6 +67,23 @@ alCambiarDescanso((descanso) => {
   if (!activa) return;
   activa.descanso = descanso;
   guardar();
+  // En cabina, el fin del descanso deja paso a la serie. Si estás corrigiendo otra, no se te quita de las manos.
+  if (!descanso && enCabina() && activa.editando == null) pintar();
+});
+
+const enCabina = () => activa && !lista && caja?.isConnected;
+
+alCorrerDescanso((quedan, total) => {
+  if (!enCabina()) return;
+  if (!quedan) {
+    marcadaA = Date.now();
+    return pararDescanso();
+  }
+  const dial = caja.querySelector('.dial');
+  if (!dial) return;
+  dial.querySelector('strong').textContent = reloj(quedan);
+  const quedanMarcas = marcasPuestas(quedan, total);
+  dial.querySelectorAll('line').forEach((l, n) => l.classList.toggle('puesta', n < quedanMarcas));
 });
 
 // Guarda el entreno a medias después de cada toque y de cada tecla. Si falla, lo dice y lo reintenta.
@@ -83,9 +105,10 @@ const vistaEstado = () => `<span id="guardado" class="${fallo ? 'mal' : ''}">${f
 
 function pintar() {
   const foco = caja.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
-  caja.innerHTML = activa ? vistaActiva() : vistaPrevia();
+  caja.innerHTML = activa ? (lista ? vistaActiva() : vistaCabina()) : vistaPrevia();
   nuevo = null;
   document.body.classList.toggle('entrenando', !!activa);
+  document.body.classList.toggle('en-cabina', !!activa && !lista);
   if (foco?.a) {
     const igual = [...caja.querySelectorAll(`[data-a="${foco.a}"]`)]
       .find((el) => el.dataset.i === foco.i && el.dataset.v === foco.v);
@@ -122,7 +145,7 @@ function vistaPrevia() {
       <div><p>${elegido === toca ? 'Ahora toca' : 'Has elegido'}</p><h2 class="titular">${esc(dia.nombre)}</h2></div>
       ${barra(ejercicios.map((ex) => ex.series.map(() => false)))}
       <p>${ejercicios.length} ejercicios, ${ejercicios.flatMap((ex) => ex.series).length} series, unos ${minutos} min</p>
-      <p class="voz">${avisoEntreno(ejercicios, sesiones)}</p>
+      ${voz(avisoEntreno(ejercicios, sesiones), sesiones)}
       <button class="principal" data-a="empezar">Empezar ${esc(dia.nombre)}</button>
       ${elegido === toca ? '' : `
         <p>Si haces este, el orden sigue desde aquí: después tocará ${esc(dias[(elegido + 1) % dias.length].nombre)}.</p>
@@ -190,10 +213,10 @@ function vistaGuardado(s) {
       <p>Ya está en tu historial, en este dispositivo.</p>
       <a class="boton secundario" href="#historial/${encodeURIComponent(s.id)}">Ver lo que has hecho</a>
     </section>
-    ${vistaSemana(sesiones, plan, { nuevo: true })}
+    ${vistaSemana(sesiones, plan, { nuevo: true, arriba: piedra(resumenSemana(sesiones).hechos, { nuevo: true }) })}
     <section class="tarjeta">
       <h2>Tu día y tu semana</h2>
-      <div class="previa">${vistaProteina(deHoy, alDia.objetivos)}<p class="voz">${avisoProteina(alDia.comidas, alDia.objetivos)}</p></div>
+      <div class="previa">${vistaProteina(deHoy, alDia.objetivos)}${voz(avisoProteina(alDia.comidas, alDia.objetivos), sesiones)}</div>
       ${medidoresV(semana, previstasPorZona(rutina, plan, sesiones))}
       <p class="suave">Series de esta semana frente a tu plan.</p>
     </section>
@@ -216,10 +239,108 @@ function vistaActiva() {
       <strong class="cuenta grande">${hechas}<small>/${todas.length}</small></strong>
     </header>
     ${barra(activa.ejercicios.map((ex) => ex.series.map((s) => s.hecha)), { nuevo })}
+    <button class="secundario" data-a="lista">Volver a la cabina</button>
     ${vistaSuperseries()}
     ${activa.ejercicios.map(vistaEjercicio).join('')}
     <button class="secundario" data-a="anadir">Añadir ejercicio</button>
     <button class="${hechas === todas.length ? 'principal' : 'secundario'}" data-a="terminar">Terminar entreno</button>`;
+}
+
+/* ---------- Modo cabina: solo la serie de ahora o el descanso ---------- */
+
+function vistaCabina() {
+  const { descanso, editando } = activa;
+  if (descanso && editando == null) return vistaDescanso(descanso);
+  const pendiente = (ex) => ex?.series.some((s) => !s.hecha);
+  const i = editando != null || pendiente(activa.ejercicios[activa.abierto]) ? activa.abierto : siguientePendiente(activa.abierto ?? -1);
+  if (i < 0) return vistaFinal();
+  activa.abierto = i;
+  const ex = activa.ejercicios[i];
+  const n = serieActual(ex);
+  const s = ex.series[n];
+  return `
+    <section class="instrumento">
+      ${mandos(`<button data-a="ficha" data-i="${i}" data-v="${ex.id}">Técnica</button>`)}
+      <div class="lectura">
+        <h1>${esc(ex.nombre)}</h1>
+        <p><b>Serie ${n + 1} de ${ex.series.length}</b><span>${ex.reps.join('-')} reps, RIR ${esc(ex.rir)}${ex.ultimaAlLimite ? ', última 0-1' : ''}</span></p>
+      </div>
+      ${mereceAviso(ex) && !s.hecha ? `<button class="subida" data-a="subir" data-i="${i}">${textoSubida(ex)}<small>Toca para aplicarlo</small></button>` : ''}
+      ${dolorAlto(ex) ? `<div class="avisos">${vistaAvisos(ex, i)}</div>` : ''}
+      <div class="palancas">
+        ${control(ex, i, 'kg', s.kg)}
+        ${control(ex, i, 'reps', s.reps)}
+      </div>
+      ${s.hecha ? `
+        <div class="pie">
+          <button class="principal" data-a="cerrar-edicion" data-i="${i}">Listo</button>
+          <button class="secundario" data-a="hecha" data-i="${i}" data-v="${n}">Desmarcar serie</button>
+        </div>`
+    : `<button class="principal enorme" data-a="hecha" data-i="${i}" data-v="${n}">Serie hecha</button>`}
+    </section>`;
+}
+
+function mandos(extra = '') {
+  const grupos = activa.ejercicios.map((ex) => ex.series.map((s) => s.hecha));
+  const todas = grupos.flat();
+  return `
+    <div class="mandos">
+      <button data-a="lista">Ver lista</button>${extra}
+      <strong class="cuenta">${todas.filter(Boolean).length}<small>/${todas.length}</small></strong>
+    </div>
+    ${barra(grupos, { nuevo })}`;
+}
+
+const mereceAviso = (ex) => ex.subirA != null && ultimaVez(sesiones, ex.id)?.ejercicio.subir;
+const MARCAS = 60;
+const marcasPuestas = (quedan, total) => Math.ceil(MARCAS * Math.min(1, quedan / total));
+
+function vistaDescanso({ fin, total }) {
+  const quedan = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
+  const i = activa.abierto;
+  const ex = activa.ejercicios[i];
+  const ultima = ex?.series.findLastIndex((s) => s.hecha) ?? -1;
+  const otro = ex?.series.some((s) => !s.hecha) ? ex : activa.ejercicios[siguientePendiente(i ?? -1)];
+  const n = otro?.series.findIndex((s) => !s.hecha);
+  return `
+    <section class="instrumento descansando">
+      ${mandos(ultima >= 0 ? `<button data-a="editar" data-i="${i}" data-v="${ultima}">Corregir</button>` : '')}
+      <div class="dial" role="timer" aria-label="Descanso">
+        <svg viewBox="-100 -100 200 200" aria-hidden="true">${Array.from({ length: MARCAS }, (_, m) =>
+    `<line y1="-97" y2="${m % 5 ? -86 : -80}" transform="rotate(${m * 6})" class="${m < marcasPuestas(quedan, total) ? 'puesta' : ''}"/>`).join('')}</svg>
+        <div><span>Descansa</span><strong>${reloj(quedan)}</strong></div>
+      </div>
+      ${otro ? `<div class="lectura"><p><span>Después</span></p><h2>${esc(otro.nombre)}</h2>
+        <p><b>Serie ${n + 1} de ${otro.series.length}</b><span>${pesoTexto(otro.tipo, otro.series[n].kg)} × ${num(otro.series[n].reps)}</span></p></div>` : ''}
+      ${ex ? preguntasCabina(ex, i) : ''}
+      <div class="tiempos">
+        <button data-a="descanso" data-v="-15" aria-label="Quitar 15 segundos">−15</button>
+        <button data-a="descanso" data-v="15" aria-label="Añadir 15 segundos">+15</button>
+        <button data-a="descanso" data-v="0">Saltar</button>
+      </div>
+    </section>`;
+}
+
+const preguntasCabina = (ex, i) => {
+  const avisos = vistaAvisos(ex, i);
+  return `${avisos ? `<div class="avisos">${avisos}</div>` : ''}${ex.hombro ? vistaDolor(ex, i) : ''}`;
+};
+
+function vistaFinal() {
+  const ultimo = activa.abierto;
+  return `
+    <section class="instrumento final">
+      ${mandos()}
+      <div class="lectura"><h1>Todo hecho</h1><p><span>${esc(activa.nombre)}, ${minutosActiva()} min</span></p></div>
+      <div class="repaso">${activa.ejercicios.map((ex, i) => {
+    const preguntas = i === ultimo ? preguntasCabina(ex, i) : preguntaRir(ex, activa.rampa) ? vistaAvisos(ex, i) : '';
+    return preguntas && `<h3>${esc(ex.nombre)}</h3>${preguntas}`;
+  }).join('')}</div>
+      <div class="pie">
+        <button class="principal enorme" data-a="terminar">Terminar entreno</button>
+        <button class="secundario" data-a="anadir">Añadir ejercicio</button>
+      </div>
+    </section>`;
 }
 
 const minutosActiva = () => Math.floor((Date.now() - new Date(activa.inicio)) / 60000);
@@ -268,14 +389,16 @@ function vistaEjercicio(ex, i) {
         <button class="pequeno" data-a="mas-serie" data-i="${i}" aria-label="Añadir serie">${MAS} Serie</button>
         <button class="pequeno" data-a="menos-serie" data-i="${i}" ${ex.series.length > 1 && !ex.series.at(-1).hecha ? '' : 'disabled'} aria-label="Quitar serie">${MENOS} Serie</button>
       </div>
-      ${ex.hombro ? `
-        <div class="dolor"><span>Dolor de hombro</span>
-          <button data-a="dolor" data-i="${i}" data-v="-1" aria-label="Menos dolor">${MENOS}</button>
-          <strong>${ex.dolor == null ? '–' : ex.dolor}/10</strong>
-          <button data-a="dolor" data-i="${i}" data-v="1" aria-label="Más dolor">${MAS}</button></div>` : ''}
+      ${ex.hombro ? vistaDolor(ex, i) : ''}
       <textarea rows="2" data-campo="nota" data-i="${i}" placeholder="Notas del ejercicio" aria-label="Notas de ${esc(ex.nombre)}">${esc(ex.nota)}</textarea>
     </section>`;
 }
+
+const vistaDolor = (ex, i) => `
+  <div class="dolor"><span>Dolor de hombro</span>
+    <button data-a="dolor" data-i="${i}" data-v="-1" aria-label="Menos dolor">${MENOS}</button>
+    <strong>${ex.dolor == null ? '–' : ex.dolor}/10</strong>
+    <button data-a="dolor" data-i="${i}" data-v="1" aria-label="Más dolor">${MAS}</button></div>`;
 
 // El cuerpo con lo que llevas hoy. Al marcar una serie, sus músculos se iluminan.
 function vistaMusculos(ex, i) {
@@ -307,8 +430,10 @@ function vistaSerie(ex, i, s, n) {
     </div>`;
 }
 
-function vistaSerieGrande(ex, i, s, n) {
-  const control = (campo, etiqueta, valor, modo) => `
+function control(ex, i, campo, valor) {
+  const etiqueta = campo === 'kg' ? UNIDAD[ex.tipo] : 'reps';
+  const modo = campo === 'reps' ? 'numeric' : ex.tipo === 'lastre' ? 'text' : 'decimal';
+  return `
     <div class="control">
       <label for="${campo}-${i}">${etiqueta}</label>
       <div>
@@ -317,12 +442,15 @@ function vistaSerieGrande(ex, i, s, n) {
         <button data-a="${campo}" data-i="${i}" data-v="1" aria-label="Más ${etiqueta}">${MAS}</button>
       </div>
     </div>`;
+}
+
+function vistaSerieGrande(ex, i, s, n) {
   return `
     <div class="serie-grande">
       <span class="suave">Serie ${n + 1} de ${ex.series.length}</span>
       <div class="controles">
-        ${control('kg', UNIDAD[ex.tipo], s.kg, ex.tipo === 'lastre' ? 'text' : 'decimal')}
-        ${control('reps', 'reps', s.reps, 'numeric')}
+        ${control(ex, i, 'kg', s.kg)}
+        ${control(ex, i, 'reps', s.reps)}
       </div>
       <button class="principal" data-a="hecha" data-i="${i}" data-v="${n}">${s.hecha ? 'Desmarcar serie' : 'Serie hecha'}</button>
       ${s.hecha ? `<button class="secundario" data-a="cerrar-edicion" data-i="${i}">Listo</button>` : ''}
@@ -358,7 +486,8 @@ function alEscribir(e) {
   if (campo === 'nota') ex.nota = e.target.value;
   else cambiarSerie(ex, campo, leerNumero(e.target.value));
   // Aquí no se repinta todo: se perdería el toque que viene justo después de escribir.
-  if (campo !== 'nota') e.target.closest('.ejercicio').querySelector('.avisos').innerHTML = vistaAvisos(ex, i);
+  const avisos = e.target.closest('.ejercicio')?.querySelector('.avisos');
+  if (campo !== 'nota' && avisos) avisos.innerHTML = vistaAvisos(ex, i);
   guardar();
 }
 
@@ -382,7 +511,8 @@ function alPulsar(e) {
   const ex = activa?.ejercicios[i];
   const accion = acciones[boton.dataset.a];
   // Tras marcar, otro botón aparece en el mismo sitio: un doble toque no debe marcar nada más.
-  if (['hecha', 'siguiente'].includes(boton.dataset.a) && Date.now() - marcadaA < 400) return;
+  // En cabina cambia la pantalla entera, así que no vale ningún botón.
+  if ((enCabina() || ['hecha', 'siguiente'].includes(boton.dataset.a)) && Date.now() - marcadaA < 400) return;
   if (accion(ex, v, i) === false) return;
   if (activa) guardar();
   pintar();
@@ -410,8 +540,19 @@ const acciones = {
       id: inicio, inicio, plan, diaId: dia.id, nombre: dia.nombre, semana, rampa: esRampa(semana),
       parejas: dia.parejas, ejercicios: prepararDia(dia, semana), abierto: 0, editando: null, descanso: null,
     };
+    lista = false;
     pantallaEncendida(true);
     window.scrollTo(0, 0);
+  },
+  lista() {
+    lista = !lista;
+    activa.editando = null;
+    window.scrollTo(0, 0);
+  },
+  descanso(_, v) {
+    if (v === '0') marcadaA = Date.now();
+    moverDescanso(Number(v));
+    return false;
   },
   abrir(_, v, i) {
     activa.abierto = activa.abierto === i ? null : i;
@@ -448,7 +589,10 @@ const acciones = {
     s.hecha = !s.hecha;
     ex.rirOk = null;
     activa.editando = null;
-    if (!s.hecha) return;
+    if (!s.hecha) {
+      if (!lista) pararDescanso();
+      return;
+    }
     marcadaA = Date.now();
     nuevo = `${i}-${v}`;
     const n = ex.series.findIndex((otra) => !otra.hecha);

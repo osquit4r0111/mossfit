@@ -6,6 +6,7 @@ import { pintarMapa } from '../mapa.js';
 import { lunesDe, seriesPorZona, previstasPorZona } from '../volumen.js';
 import { ponerSugerencia } from '../consejos.js';
 import { avisoEntreno, avisoProteina, avisoZonas } from '../avisos.js';
+import { piedra, voz } from '../musgo.js';
 import { resumenSemana, comoVas, vistaSemana } from '../semana.js';
 import { vistaProteina, vistaCalorias, abrirComida } from './comidas.js';
 
@@ -21,12 +22,12 @@ export async function mostrar(caja) {
   const consejo = avisoProteina(comidas, objetivos);
 
   caja.innerHTML = `
-    <header><p class="suave">${fechaLarga(new Date()).replace(/ de \d{4}$/, '')}</p><h1>${titulo}</h1><p>${porque}</p></header>
+    <header class="con-piedra"><p class="suave">${fechaLarga(new Date()).replace(/ de \d{4}$/, '')}</p><h1>${titulo}</h1><p>${porque}</p>${piedra(resumenSemana(sesiones).hechos)}</header>
     ${activa ? vistaEnCurso(activa) : vistaToca(rutina, plan, sesiones, dia)}
     <section class="tarjeta" data-mapa></section>
     <section class="tarjeta">
       <h2>Nutrición de hoy</h2>
-      ${consejo ? `<p class="voz">${consejo}</p>` : ''}
+      ${consejo ? `${voz(consejo, sesiones)}` : ''}
       ${vistaCalorias(deHoy, objetivos)}
       <button class="secundario" data-comida>Añadir comida</button>
       <div class="ia" data-sugerencia></div>
@@ -41,7 +42,7 @@ export async function mostrar(caja) {
       <p class="suave">Cópialos a mano de la app Salud: una web no puede leerla.</p>
     </section>`;
 
-  pintarMapa(caja.querySelector('[data-mapa]'), { rutina, plan, sesiones, activa }, { vista: 'semana', lateral: () => vistaProteina(deHoy, objetivos) });
+  pintarMapa(caja.querySelector('[data-mapa]'), { rutina, plan, sesiones, activa }, { lateral: () => vistaProteina(deHoy, objetivos) });
 
   ponerSugerencia(caja.querySelector('[data-sugerencia]'));
 
@@ -86,7 +87,7 @@ function vistaToca(rutina, plan, sesiones, dia) {
           <p class="suave">${ejercicios.flatMap((ex) => ex.series).length} series, unos ${Math.round(segundosPendientes(ejercicios) / 60)} min</p></div>
         <a class="boton ${deHoy ? '' : 'principal'}" href="#entreno/empezar" aria-label="Empezar ${esc(toca.nombre)}">Empezar</a>
       </div>
-      <p class="voz">${consejo}</p>
+      ${voz(consejo, sesiones)}
     </section>`;
 }
 

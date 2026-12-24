@@ -1,5 +1,5 @@
 // Uso sin conexión: intenta la red y, si no responde en 1,5 s, usa la copia guardada.
-const CACHE = 'mossfit-12';
+const CACHE = 'mossfit-13';
 const ARCHIVOS = [
   './', 'estilos.css', 'manifest.json',
   'iconos/icono-32.png', 'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png',
@@ -9,7 +9,7 @@ const ARCHIVOS = [
   'js/cuerpo.js', 'js/fichas.js', 'js/ficha.js', 'js/volumen.js', 'js/mapa.js',
   'js/ajustes.js', 'js/estimar.js',
   'js/gemini.js', 'js/contexto.js', 'js/consejos.js', 'js/pantallas/chat.js', 'js/instalar.js',
-  'js/semana.js', 'js/avisos.js', 'js/formav.js',
+  'js/semana.js', 'js/avisos.js', 'js/formav.js', 'js/musgo.js',
 ];
 
 self.addEventListener('install', (e) => {

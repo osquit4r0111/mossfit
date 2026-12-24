@@ -7,6 +7,7 @@ let fin = 0;
 let total = 0;
 let sonado = true;
 let alCambiar = () => {};
+let alCorrer = () => {};
 let audio;
 let bloqueo;
 let entrenando = false;
@@ -42,20 +43,23 @@ export function pararDescanso(avisar = true) {
 }
 
 export const alCambiarDescanso = (funcion) => { alCambiar = funcion; };
+// Avisa varias veces por segundo de lo que queda: lo usa el dial del modo cabina.
+export const alCorrerDescanso = (funcion) => { alCorrer = funcion; };
+
+export const reloj = (segundos) => `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;
 
 function pintar() {
   if (!fin) return;
   const quedan = Math.max(0, Math.ceil((fin - Date.now()) / 1000));
   barra.classList.toggle('listo', quedan === 0);
-  barra.querySelector('strong').textContent = quedan
-    ? `${Math.floor(quedan / 60)}:${String(quedan % 60).padStart(2, '0')}`
-    : '¡Ya!';
+  barra.querySelector('strong').textContent = quedan ? reloj(quedan) : '¡Ya!';
   barra.querySelector('.descanso-avance').style.transform = `scaleX(${Math.min(1, quedan / total)})`;
   barra.querySelector('[data-d="0"]').textContent = quedan ? 'Saltar' : 'Cerrar';
   if (!quedan && !sonado) {
     sonado = true;
     pitar();
   }
+  alCorrer(quedan, total);
 }
 
 function pitar() {
@@ -75,15 +79,18 @@ function pitar() {
 
 barra.addEventListener('click', (e) => {
   const boton = e.target.closest('button');
-  if (!boton) return;
-  const cambio = Number(boton.dataset.d);
+  if (boton) moverDescanso(Number(boton.dataset.d));
+});
+
+// Suma o quita segundos. Con 0, se salta el descanso.
+export function moverDescanso(cambio) {
   if (!cambio) return pararDescanso();
   fin = Math.max(Date.now(), Math.max(fin, Date.now()) + cambio * 1000);
   total = Math.max(total, (fin - Date.now()) / 1000);
   if (cambio > 0) sonado = false;
   alCambiar({ fin, total, siguiente: barra.dataset.siguiente });
   pintar();
-});
+}
 
 setInterval(pintar, 250);
 

@@ -1,9 +1,10 @@
 // Chat con la IA. #chat es el general; #chat/ejercicio:<id> y #chat/comida:<id> llevan eso como contexto.
-import { leerAjuste, guardarAjuste, leerFoto } from '../datos.js';
+import { leerAjuste, guardarAjuste, leerFoto, leerSesiones } from '../datos.js';
 import { esc, cuando, abrirHoja, aviso } from '../util.js';
 import { pedir, parteFoto, usosHoy } from '../gemini.js';
 import { mostrarFallo } from '../ajustes.js';
 import { lunesDe } from '../volumen.js';
+import { musguito } from '../musgo.js';
 import { TONO, reunir, perfil, rutinaTexto, semanaTexto, ahora, nombreDe, sobreTexto } from '../contexto.js';
 import { volver, PAPELERA } from './historial.js';
 
@@ -22,6 +23,7 @@ let sobre; // { tipo, id, nombre } o null
 let borrador = '';
 let enCurso; // AbortController de la pregunta en marcha
 let fallo;
+let avatar = ''; // Musguito, según cómo va la semana
 
 const leerChat = async () => (await leerAjuste('chat')) ?? [];
 
@@ -35,11 +37,12 @@ export async function mostrar(contenedor, detalle, origen) {
     if (nombre) sobre = { ...pedido, nombre };
     else history.replaceState(null, '', '#chat');
   }
+  avatar = musguito(await leerSesiones());
   if (caja !== contenedor) return;
   caja.classList.add('chat');
   caja.innerHTML = `
     <header>${volver(origen, 'Volver')}
-      <div class="chat-titulo"><h1>Chat IA</h1><button data-vaciar aria-label="Borrar el historial del chat" hidden>${PAPELERA}</button></div>
+      <div class="chat-titulo">${avatar}<h1>Musguito</h1><button data-vaciar aria-label="Borrar el historial del chat" hidden>${PAPELERA}</button></div>
       <p class="suave" data-usos></p>
     </header>
     <div class="mensajes" role="log" aria-live="polite"></div>
@@ -87,7 +90,7 @@ async function pintar() {
   lista.innerHTML = `
     ${mensajes.length ? '' : '<p class="suave">Conoce tu rutina, tus objetivos y tu semana. Pregúntale lo que quieras de entreno o comida.</p>'}
     ${mensajes.map((m) => `<div class="mensaje ${m.de}">${m.sobre && m.de === 'yo' ? `<small>Sobre ${esc(m.sobre.nombre)}</small>` : ''}${m.de === 'ia' ? formato(m.texto) : `<p>${esc(m.texto)}</p>`}<time>${cuando(m.cuando)}</time></div>`).join('')}
-    ${enCurso ? '<div class="mensaje ia pensando" role="status">Pensando…</div>' : ''}
+    ${enCurso ? `<div class="pensando" role="status">${avatar}<div class="mensaje ia">Pensando…</div></div>` : ''}
     <div data-fallo></div>
     ${!enCurso && !sinRespuesta && (sobre || !mensajes.length) ? `<div class="ejemplos">${ejemplos.map((t) => `<button type="button">${t}</button>`).join('')}</div>` : ''}`;
   if (sinRespuesta) mostrarFallo(lista.querySelector('[data-fallo]'), fallo ?? new Error('Esta pregunta se quedó sin respuesta.'), responder);

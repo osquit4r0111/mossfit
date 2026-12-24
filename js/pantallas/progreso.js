@@ -46,7 +46,7 @@ export async function mostrar(caja) {
     </section>
     ${BOTON_AJUSTES}
     <p class="suave">El peso, las fotos de progreso y los rangos llegan más adelante.</p>`;
-  pintarMapa(caja.querySelector('[data-mapa]'), { rutina, plan, sesiones, activa }, { vista: 'semana', completo: true });
+  pintarMapa(caja.querySelector('[data-mapa]'), { rutina, plan, sesiones, activa }, { completo: true });
   ponerFormaV(caja.querySelector('[data-v]'), { rutina, plan, sesiones, semanas });
   ponerAnalisis(caja.querySelector('[data-analisis]'));
   for (const boton of caja.querySelectorAll('[data-zona-detalle]')) {

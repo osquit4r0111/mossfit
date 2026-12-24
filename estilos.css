@@ -17,6 +17,8 @@
   --fondo-ambar: #241e12;
   --fondo-rojo: #2a1a17;
   --fondo-hecho: #1b2716;
+  --frio: #3b566b;
+  --piedra-0: #26302a; --piedra-1: #323e37; --piedra-2: #415047; --piedra-3: #53645a;
   --hierro: #5b6b61;
   --velo: rgb(3 6 4 / 0.72);
   --sombra: 0 12px 32px rgb(0 0 0 / 0.6);
@@ -400,6 +402,8 @@ nav svg { width: 25px; }
 
 .leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; color: var(--suave); font-size: 14px; }
 .leyenda i, .clave i { display: inline-block; flex: none; width: 13px; height: 13px; border-radius: var(--r-chico); }
+i.nf { background: var(--frio); }
+.cuerpo .nf { fill: var(--frio); }
 .leyenda i { margin-right: 6px; vertical-align: -1px; }
 .clave { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; }
 
@@ -564,3 +568,108 @@ body:has(#descanso:not([hidden])) .redactar { bottom: calc(var(--nav) + 104px); 
 .icono svg { margin: auto; }
 
 @media (prefers-reduced-motion: reduce) { .escaneando::after { display: none; } }
+
+/* Musgo: la piedra de la semana y Musguito */
+.cara-0 { fill: var(--piedra-0); }
+.cara-1 { fill: var(--piedra-1); }
+.cara-2 { fill: var(--piedra-2); }
+.cara-3 { fill: var(--piedra-3); }
+.musgo-0 { fill: var(--z0); }
+.musgo-1 { fill: var(--z1); }
+.musgo-2 { fill: var(--z2); }
+.musgo-3 { fill: var(--z3); }
+.musgo-4 { fill: var(--z4); }
+.piedra { display: block; overflow: visible; }
+.tallos path { fill: none; stroke: var(--z2); stroke-width: 1.4; stroke-linecap: round; }
+.tallos circle { fill: var(--z4); }
+.piedra .brota { transform-origin: 50% 10%; animation: brotar 0.9s 0.25s var(--salida) backwards; }
+@keyframes brotar { from { opacity: 0; transform: scale(0.8); } }
+.musguito { display: block; flex: none; width: 44px; }
+.ojo { fill: var(--fondo); }
+.voz { display: flex; align-items: center; gap: 12px; }
+#pantalla > div > .con-piedra { position: relative; min-height: 150px; padding-right: 60px; }
+.con-piedra > :not(.piedra) { position: relative; z-index: 1; }
+.con-piedra > p { max-width: calc(100% - 92px); }
+.con-piedra .piedra { position: absolute; right: -4px; bottom: -16px; width: 164px; }
+.tarjeta > .piedra { width: 200px; margin: 8px auto 0; }
+.previa .voz { flex-direction: column; align-items: flex-start; }
+
+/* ---------- Modo cabina ---------- */
+.en-cabina :is(nav, #ir-chat, #descanso) { display: none; }
+.en-cabina #pantalla { padding: calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+.instrumento { display: flex; flex-direction: column; gap: 12px; min-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+.mandos { display: flex; align-items: center; gap: 8px; }
+.mandos button { min-height: 48px; padding: 0 16px; font-size: 15px; }
+.mandos .cuenta { margin-left: auto; font-size: 30px; }
+.lectura { display: grid; gap: 4px; margin: auto 0; }
+.lectura h1 { font-size: 34px; line-height: 1.08; text-wrap: balance; }
+.lectura h2 { font-size: 24px; line-height: 1.15; }
+.lectura p { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 19px; }
+.lectura span { color: var(--suave); }
+.palancas { display: grid; gap: 12px; }
+.palancas .control { position: relative; }
+.palancas label { position: absolute; z-index: 1; inset: 10px 80px auto; margin: 0; pointer-events: none; }
+.palancas .control > div { background: var(--panel); }
+.palancas button { width: 88px; min-height: 116px; color: var(--texto); }
+.palancas button:first-child { border-right: 1px solid var(--linea); }
+.palancas button:last-child { border-left: 1px solid var(--linea); }
+.palancas button svg { width: 36px; }
+.palancas input { padding-top: 20px; font-size: 68px; }
+.enorme { min-height: 96px; font-size: 26px; }
+.pie { display: grid; gap: 10px; }
+.pie .principal { min-height: 84px; font-size: 24px; }
+.pie .secundario { min-height: 60px; }
+.dial { position: relative; width: min(100%, 44dvh, 360px); margin: auto; aspect-ratio: 1; container-type: inline-size; }
+.descansando:has(.avisos, .dolor) .dial { width: min(100%, 33dvh, 320px); }
+.descansando:has(.avisos):has(.dolor) .dial { width: min(100%, 26dvh, 280px); }
+.dial svg { display: block; width: 100%; }
+.dial line { stroke: var(--linea); stroke-width: 3.4; }
+.dial .puesta { stroke: var(--musgo); }
+.dial > div { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; }
+.dial span { color: var(--suave); font-size: 16px; }
+.dial strong { font-family: var(--cifras); font-size: 32cqw; line-height: 1; letter-spacing: -0.04em; }
+.descansando .lectura { margin: 0; justify-items: center; text-align: center; }
+.descansando .lectura p { justify-content: center; }
+.tiempos { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; }
+.tiempos button { min-height: 80px; padding: 0; font-size: 22px; font-weight: 700; }
+.repaso { display: grid; gap: 10px; }
+.final .lectura { margin: auto 0 0; }
+.final .repaso { margin-bottom: auto; }
+@media (max-height: 740px) {
+  .lectura h1 { font-size: 28px; }
+  .palancas button { min-height: 92px; }
+  .palancas input { font-size: 52px; }
+  .enorme { min-height: 84px; }
+  .tiempos button { min-height: 72px; }
+}
+
+/* La V en piedra */
+.escultura { margin: 0; display: grid; gap: 12px; }
+.escultura svg { display: block; width: 100%; max-width: 300px; margin: 0 auto; overflow: visible; }
+.escultura polygon[class^="cara"] { stroke: var(--panel); stroke-width: 1; stroke-linejoin: round; }
+.escultura .plano { fill: none; stroke: var(--hierro); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.escultura .filo { fill: none; stroke: var(--musgo); stroke-width: 2.5; stroke-linejoin: miter; }
+.escultura .suave { font-size: 15px; margin-top: 12px; }
+
+/* Diario visual: la semana en losetas */
+.mosaico { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.loseta { position: relative; aspect-ratio: 3 / 4; overflow: hidden; border-radius: var(--r-control); background: var(--panel); color: var(--texto); text-decoration: none; }
+.loseta::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid var(--linea); pointer-events: none; }
+.loseta[aria-current]::after { border: 2px solid var(--texto); }
+.loseta.futura { background: none; color: var(--suave); }
+.loseta.futura::after { border-style: dashed; }
+.loseta-fotos { position: absolute; inset: 0; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 2px; }
+.loseta-fotos img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.loseta-dia { position: absolute; top: 6px; left: 6px; padding: 2px 6px; border-radius: var(--r-chico); font-size: 13px; font-weight: 600; line-height: 1.3; }
+a.loseta .loseta-dia { background: var(--velo); }
+.loseta .anillo { position: absolute; left: 50%; bottom: 8px; width: 52px; transform: translateX(-50%); border-radius: 50%; background: var(--velo); }
+.loseta .anillo b { font-size: 18px; }
+.loseta .anillo small { display: none; }
+.loseta .anillo .avance { animation: none; }
+.loseta-suma { display: grid; align-content: center; gap: 4px; padding-left: 4px; color: var(--suave); font-size: 13px; line-height: 1.25; }
+.loseta-suma b { color: var(--texto); font: 700 32px/1 var(--cifras); }
+
+/* Musguito en el chat */
+.chat-titulo { gap: 12px; }
+.chat-titulo h1 { flex: 1; font-size: 32px; }
+.pensando { display: flex; align-items: flex-end; gap: 8px; }
